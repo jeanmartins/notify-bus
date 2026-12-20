@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
+	"time"
 
 	"notify-bus/internal/model"
 )
@@ -30,7 +32,15 @@ func Guanabara(client *http.Client, url string) (model.Result, error) {
 		return model.Result{}, err
 	}
 	var response struct {
-		Trips []struct{} `json:"trips"`
+		Trips []struct {
+			Origin struct {
+				DateTime string `json:"date_time"`
+			} `json:"origin"`
+			Total  float64 `json:"total"`
+			Routes []struct {
+				Seats *int `json:"available_seats"`
+			} `json:"routes"`
+		} `json:"trips"`
 	}
 	if err := json.Unmarshal(data, &response); err != nil {
 		return model.Result{}, err
@@ -40,5 +50,20 @@ func Guanabara(client *http.Client, url string) (model.Result, error) {
 	}
 	count := len(response.Trips)
 	available := count > 0
-	return model.Result{Trips: &count, Available: &available}, nil
+	r := model.Result{Trips: &count, Available: &available}
+	if available {
+		trip := response.Trips[0]
+		var details []string
+		if departure, err := time.Parse("2006-01-02T15:04:05", trip.Origin.DateTime); err == nil {
+			details = append(details, "Saída "+departure.Format("15:04"))
+		}
+		if len(trip.Routes) == 1 && trip.Routes[0].Seats != nil {
+			details = append(details, fmt.Sprintf("Assentos: %d", *trip.Routes[0].Seats))
+		}
+		if trip.Total > 0 {
+			details = append(details, strings.Replace(fmt.Sprintf("R$ %.2f", trip.Total), ".", ",", 1))
+		}
+		r.TripDetails = strings.Join(details, " · ")
+	}
+	return r, nil
 }

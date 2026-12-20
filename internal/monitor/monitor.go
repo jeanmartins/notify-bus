@@ -13,10 +13,11 @@ import (
 type Check func(*http.Client, string) (model.Result, error)
 
 type Monitor struct {
-	Name   string
-	URL    string
-	Check  Check
-	latest atomic.Pointer[model.Result]
+	Name     string
+	URL      string
+	Check    Check
+	OnResult func(model.Result)
+	latest   atomic.Pointer[model.Result]
 }
 
 func (m *Monitor) Latest() *model.Result { return m.latest.Load() }
@@ -41,4 +42,7 @@ func (m *Monitor) refresh(client *http.Client) {
 	}
 	r.CheckedAt = time.Now().UTC()
 	m.latest.Store(&r)
+	if m.OnResult != nil {
+		m.OnResult(r)
+	}
 }

@@ -9,7 +9,7 @@ A ClickBus requer Chrome ou Chromium em modo headless para executar o JavaScript
 Na raiz do projeto, execute `go run ./cmd/notify-bus`. Cada fonte é consultada ao iniciar e a cada 60 segundos. Os endpoints leem o último resultado em memória.
 
 - [GET /viagens](http://localhost:8080/viagens) reúne os resultados das duas fontes.
-- [GET /clickbus](http://localhost:8080/clickbus) renderiza a página em um novo processo do navegador a cada consulta, com limite de 40 segundos. O campo `frase_no_html` indica se o aviso aparece em um parágrafo de `[data-testid="search-results"] div p`. O aviso prevalece sobre cartões de datas alternativas. Sem aviso, a presença de `search-item-container` nos resultados indica disponibilidade. Sem ambos os sinais, a disponibilidade fica em `null`.
+- [GET /clickbus](http://localhost:8080/clickbus) renderiza a página em um novo processo do navegador a cada consulta, com limite de 40 segundos. O campo `frase_no_html` indica se há “Essa linha não tem viagens” em `[data-testid="search-results"] div p` ou “Tente outra data ou cidade” em `[data-testid="search-results"] div h2`. Qualquer um dos avisos prevalece sobre cartões de datas alternativas. Sem aviso, a presença de `search-item-container` nos resultados indica disponibilidade. Sem ambos os sinais, a disponibilidade fica em `null`.
 - [GET /guanabara](http://localhost:8080/guanabara) conta os itens de `trips`.
 
 Em `/viagens`, o campo `viagens_disponiveis` vale `true` se qualquer fonte indicar viagens, `false` se ambas indicarem ausência e `null` nos demais casos.
@@ -24,3 +24,19 @@ Execute `go test ./...` para testar sem consultar os sites.
 - `internal/monitor` executa as consultas periódicas e guarda o último resultado de cada fonte.
 - `internal/api` registra as rotas e responde em JSON.
 # notify-bus
+
+## Notificações no celular
+
+A compilação com SQLite requer CGO habilitado e um compilador C, como GCC. Execute os comandos na raiz do projeto.
+
+1. Instale o [ntfy](https://ntfy.sh/) e permita notificações.
+2. Se não existir um arquivo `.env`, copie `.env.example` para `.env`, preencha `NTFY_TOPIC` com um valor aleatório (por exemplo, gere com `openssl rand -hex 24`) e defina `NTFY_ENABLED=true`.
+3. No aplicativo, assine o tópico indicado em `NTFY_TOPIC` no servidor configurado em `NTFY_SERVER`. Mantenha o tópico em segredo. No servidor público, quem souber o nome de um tópico não reservado pode ler e publicar mensagens.
+4. Execute `go run ./cmd/notify-bus -test-notification` para enviar uma mensagem de teste e encerrar. O teste independe de `NTFY_ENABLED` e não altera o SQLite.
+5. Execute `go run ./cmd/notify-bus` e mantenha o processo ativo. Reinicie após alterar o arquivo de configuração. Variáveis já definidas no ambiente têm prioridade sobre o arquivo.
+
+O pacote `internal/notification` envia um alerta por site, rota e data na primeira disponibilidade confirmada. Uma resposta negativa permite um novo envio quando as viagens voltarem. Resultados inconclusivos preservam o estado. A Guanabara inclui os detalhes disponíveis da primeira opção e abre o site da empresa. A ClickBus abre a busca monitorada.
+
+O banco em `DATABASE_PATH` guarda o estado entre reinícios. Se o envio falhar, haverá uma nova tentativa na próxima consulta positiva. A confirmação do servidor ntfy não garante entrega no dispositivo. Se o servidor aceitar a mensagem e a conexão cair antes da confirmação, pode haver duplicidade.
+
+Use `NTFY_PRIORITY` com um dos valores `min`, `low`, `default`, `high` ou `urgent`. Para manter apenas a API e o monitoramento, defina `NTFY_ENABLED=false`.

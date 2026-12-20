@@ -20,11 +20,16 @@ func (handle testTransport) RoundTrip(req *http.Request) (*http.Response, error)
 func TestClickBus(t *testing.T) {
 	const results = `<section data-testid="search-results">`
 	const trip = `<div data-testid="search-item-container">R$ 44,71</div>`
+	const heading = `<div><h2>Tente outra data ou cidade</h2></div>`
 	const notice = `<div><p>Essa linha <strong>não tem viagens</strong> quarta-feira, 23 de dezembro</p></div>`
 	for _, tc := range []struct {
 		body, want string
 		found      bool
 	}{
+		{results + heading, "false", true},
+		{results + trip + heading, "false", true},
+		{heading + results + trip, "true", false},
+		{results + "<div><h2>Viagens disponíveis</h2></div>" + trip, "true", false},
 		{results + notice + trip, "false", true},
 		{results + trip, "true", false},
 		{notice + results + trip, "true", false},
@@ -68,5 +73,15 @@ func TestGuanabara(t *testing.T) {
 				t.Fatal(string(value), err)
 			}
 		})
+	}
+}
+
+func TestGuanabaraDetails(t *testing.T) {
+	client := &http.Client{Transport: testTransport(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"trips":[{"origin":{"date_time":"2026-12-23T17:30:00"},"total":52.23,"routes":[{"available_seats":5}]}]}`)
+	})}
+	r, err := Guanabara(client, "https://example.test/")
+	if err != nil || r.TripDetails != "Saída 17:30 · Assentos: 5 · R$ 52,23" {
+		t.Fatal(r.TripDetails, err)
 	}
 }

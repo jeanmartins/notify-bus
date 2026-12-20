@@ -16,7 +16,15 @@ import (
 	"notify-bus/internal/model"
 )
 
-const message = "Essa linha não tem viagens"
+func isNoTripsNotice(n *html.Node) bool {
+	switch n.Data {
+	case "p":
+		return strings.Contains(elementText(n), "Essa linha não tem viagens")
+	case "h2":
+		return strings.Contains(elementText(n), "Tente outra data ou cidade")
+	}
+	return false
+}
 
 func browserPath() (string, error) {
 	if path := os.Getenv("CHROME_PATH"); path != "" {
@@ -80,7 +88,7 @@ func parseClickBus(data []byte) (model.Result, error) {
 			if inResults && n.Data == "div" {
 				inDiv = true
 			}
-			if inDiv && n.Data == "p" && strings.Contains(elementText(n), message) {
+			if inDiv && isNoTripsNotice(n) {
 				found = true
 				return
 			}
