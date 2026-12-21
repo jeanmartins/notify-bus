@@ -81,7 +81,23 @@ func TestGuanabaraDetails(t *testing.T) {
 		fmt.Fprint(w, `{"trips":[{"origin":{"date_time":"2026-12-23T17:30:00"},"total":52.23,"routes":[{"available_seats":5}]}]}`)
 	})}
 	r, err := Guanabara(client, "https://example.test/")
-	if err != nil || r.TripDetails != "Saída 17:30 · Assentos: 5 · R$ 52,23" {
-		t.Fatal(r.TripDetails, err)
+	if err != nil || len(r.Options) != 1 || r.Options[0].Details != "Saída 17:30 · Assentos: 5 · R$ 52,23" {
+		t.Fatal(r.Options, err)
+	}
+}
+
+func TestClickBusOptions(t *testing.T) {
+	card := func(hour, class, price string) string {
+		return fmt.Sprintf(`<div data-testid="search-item-container"><div data-slot="travel-company-logo"><img alt="Guanabara"></div>
+ <time datetime="%s"></time><span>Fortaleza</span><time datetime="15:32"></time>
+ <div data-slot="seat-class"><img alt="%s"></div>R$ %s</div>`, hour, class, price)
+	}
+	r, err := parseClickBus([]byte(`<section data-testid="search-results">` + card("12:30", "Leito", "66") + card("12:30", "Executivo", "45") + card("14:30", "Leito", "66") + card("12:30", "Leito", "70") + "</section>"))
+	if err != nil || len(r.Options) != 4 {
+		t.Fatal(err, r)
+	}
+	opts := r.Options
+	if opts[0].ID == opts[1].ID || opts[0].ID == opts[2].ID || opts[0].ID != opts[3].ID {
+		t.Fatal(opts)
 	}
 }

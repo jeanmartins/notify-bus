@@ -35,7 +35,9 @@ A compilação com SQLite requer CGO habilitado e um compilador C, como GCC. Exe
 4. Execute `go run ./cmd/notify-bus -test-notification` para enviar uma mensagem de teste e encerrar. O teste independe de `NTFY_ENABLED` e não altera o SQLite.
 5. Execute `go run ./cmd/notify-bus` e mantenha o processo ativo. Reinicie após alterar o arquivo de configuração. Variáveis já definidas no ambiente têm prioridade sobre o arquivo.
 
-O pacote `internal/notification` envia um alerta por site, rota e data na primeira disponibilidade confirmada. Uma resposta negativa permite um novo envio quando as viagens voltarem. Resultados inconclusivos preservam o estado. A Guanabara inclui os detalhes disponíveis da primeira opção e abre o site da empresa. A ClickBus abre a busca monitorada.
+O pacote `internal/notification` envia um alerta por opção, site, rota e data. O campo `opcoes` da API lista os identificadores e detalhes extraídos. Na ClickBus, a chave combina horário de saída, classe, empresa e terminal visíveis no cartão. Opções indistinguíveis no HTML compartilham o mesmo alerta. Na Guanabara, o monitor usa `trip_id` e classe, com horário e local como alternativa quando o ID está ausente. Preço e assentos não alteram a chave.
+
+Se uma opção desaparecer de uma consulta confirmada e voltar, ela gera novo alerta. Consultas inconclusivas preservam o histórico. A tabela `trip_alerts` é independente da tabela antiga `alerts`, que não identificava viagens individuais. Por isso a primeira execução após a atualização pode repetir um alerta.
 
 O banco em `DATABASE_PATH` guarda o estado entre reinícios. Se o envio falhar, haverá uma nova tentativa na próxima consulta positiva. A confirmação do servidor ntfy não garante entrega no dispositivo. Se o servidor aceitar a mensagem e a conexão cair antes da confirmação, pode haver duplicidade.
 

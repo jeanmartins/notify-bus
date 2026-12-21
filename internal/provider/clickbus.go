@@ -64,7 +64,8 @@ func parseClickBus(data []byte) (model.Result, error) {
 	if err != nil {
 		return model.Result{}, err
 	}
-	var found, hasTrips bool
+	var found bool
+	var options []model.Option
 	var visit func(*html.Node, bool, bool)
 	visit = func(n *html.Node, inResults, inDiv bool) {
 		if n.Type == html.ElementNode {
@@ -81,7 +82,7 @@ func parseClickBus(data []byte) (model.Result, error) {
 					inResults = true
 				case "search-item-container":
 					if inResults {
-						hasTrips = true
+						options = append(options, clickBusOptions(n)...)
 					}
 				}
 			}
@@ -100,7 +101,10 @@ func parseClickBus(data []byte) (model.Result, error) {
 	visit(doc, false, false)
 	r := model.Result{Found: &found}
 	// A página também mostra cartões de outras datas quando não há viagens.
-	if found || hasTrips {
+	if found || len(options) > 0 {
+		if !found {
+			r.Options = options
+		}
 		available := !found
 		r.Available = &available
 	} else {
@@ -122,4 +126,85 @@ func elementText(n *html.Node) string {
 	}
 	walk(n)
 	return strings.Join(strings.Fields(text.String()), " ")
+}
+
+func attribute(n *html.Node, key string) string {
+	for _, a := range n.Attr {
+		if a.Key == key {
+			return a.Val
+		}
+	}
+	return ""
+}
+
+func clickBusOptions(card *html.Node) []model.Option {
+	var departure, terminal, company string
+	var classes []string
+	var walk func(*html.Node)
+	walk = func(n *html.Node) {
+		if n.Type != html.ElementNode {
+			return
+		}
+		switch attribute(n, "data-slot") {
+		case "travel-company-logo":
+			if company == "" {
+				company = slotLabel(n)
+			}
+			return
+		case "seat-class":
+			if class := slotLabel(n); class != "" {
+				classes = append(classes, class)
+			}
+			return
+		}
+		if n.Data == "time" && departure == "" {
+			departure = attribute(n, "datetime")
+			if departure == "" {
+				departure = elementText(n)
+			}
+			for sibling := n.NextSibling; sibling != nil; sibling = sibling.NextSibling {
+				if sibling.Type == html.ElementNode {
+					if sibling.Data == "span" {
+						terminal = elementText(sibling)
+					}
+					break
+				}
+			}
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	walk(card)
+	if len(classes) == 0 {
+		classes = []string{""}
+	}
+	var options []model.Option
+	for _, class := range classes {
+		var parts []string
+		for _, field := range []string{departure, class, company, terminal} {
+			if field != "" {
+				parts = append(parts, field)
+			}
+		}
+		details := strings.Join(parts, " · ")
+		options = append(options, model.Option{ID: strings.ToLower(details), Details: details})
+	}
+	return options
+}
+
+// The icon's alt text excludes badges and other changing information.
+func slotLabel(n *html.Node) string {
+	if n.Data == "img" {
+		return attribute(n, "alt")
+	}
+	if n.Type == html.TextNode {
+		return strings.TrimSpace(n.Data)
+	}
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if label := slotLabel(c); label != "" {
+			return label
+		}
+	}
+	return ""
 }

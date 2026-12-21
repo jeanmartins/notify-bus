@@ -2,7 +2,8 @@ package notification
 
 import (
 	"database/sql"
-	"fmt"
+	"encoding/json"
+	"errors"
 	"log"
 	"os"
 	"path/filepath"
@@ -32,9 +33,9 @@ func Open(path string, sender Notifier) (*Service, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS alerts(
- source TEXT, route TEXT, departure TEXT, sent INTEGER NOT NULL DEFAULT 0,
- PRIMARY KEY(source,route,departure))`)
+	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS trip_alerts(
+ source TEXT, route TEXT, departure TEXT, trip_id TEXT NOT NULL,
+ PRIMARY KEY(source,route,departure,trip_id))`)
 	if err != nil {
 		db.Close()
 		return nil, err
@@ -61,29 +62,55 @@ func (s *Service) process(a Alert, r model.Result) error {
 	if r.Available == nil {
 		return nil
 	}
-	key := []any{a.Source, a.Route, a.Date}
+	options := r.Options
 	if !*r.Available {
-		_, err := s.db.Exec("DELETE FROM alerts WHERE source=? AND route=? AND departure=?", key...)
-		return err
+		options = nil
+	} else if len(options) == 0 {
+		options = []model.Option{{}}
 	}
-	_, err := s.db.Exec("INSERT OR IGNORE INTO alerts(source,route,departure) VALUES(?,?,?)", key...)
+	ids := make([]string, 0, len(options))
+	seen := make(map[string]bool)
+	for _, o := range options {
+		ids = append(ids, o.ID)
+	}
+	active, err := json.Marshal(ids)
 	if err != nil {
 		return err
 	}
-	var sent bool
-	if err = s.db.QueryRow("SELECT sent FROM alerts WHERE source=? AND route=? AND departure=?", key...).Scan(&sent); err != nil || sent {
+	// Only a confirmed disappearance rearms the alert for that option.
+	_, err = s.db.Exec(`DELETE FROM trip_alerts WHERE source=? AND route=? AND departure=?
+ AND trip_id NOT IN (SELECT value FROM json_each(?))`, a.Source, a.Route, a.Date, string(active))
+	if err != nil {
 		return err
 	}
-	if r.Trips != nil {
-		a.Details = fmt.Sprintf(" · Viagens encontradas: %d", *r.Trips)
+	var failures []error
+	for _, o := range options {
+		if seen[o.ID] {
+			continue
+		}
+		seen[o.ID] = true
+		if err := s.notifyOption(a, o); err != nil {
+			failures = append(failures, err)
+		}
 	}
-	if r.TripDetails != "" {
-		a.Details += "\nPrimeira opção: " + r.TripDetails
+	return errors.Join(failures...)
+}
+
+func (s *Service) notifyOption(a Alert, o model.Option) error {
+	key := []any{a.Source, a.Route, a.Date, o.ID}
+	var sent bool
+	err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM trip_alerts
+ WHERE source=? AND route=? AND departure=? AND trip_id=?)`, key...).Scan(&sent)
+	if err != nil || sent {
+		return err
+	}
+	if o.Details != "" {
+		a.Details = "\n" + o.Details
 	}
 	if err = s.sender.Send(a); err != nil {
 		return err
 	}
-	_, err = s.db.Exec("UPDATE alerts SET sent=1 WHERE source=? AND route=? AND departure=?", key...)
+	_, err = s.db.Exec("INSERT INTO trip_alerts(source,route,departure,trip_id) VALUES(?,?,?,?)", key...)
 	if err == nil {
 		log.Printf("Notificação aceita pelo ntfy para %s", a.Source)
 	}

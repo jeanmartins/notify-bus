@@ -95,3 +95,29 @@ func TestNtfy(t *testing.T) {
 		t.Fatal("esperava falha")
 	}
 }
+
+func TestIndependentTrips(t *testing.T) {
+	sender := &fakeSender{calls: 1}
+	s, err := Open(":memory:", sender)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	check := func(want int, ids ...string) {
+		t.Helper()
+		yes := true
+		r := model.Result{Available: &yes}
+		for _, id := range ids {
+			r.Options = append(r.Options, model.Option{ID: id})
+		}
+		if err := s.process(Alert{}, r); err != nil || sender.calls != want+1 {
+			t.Fatal(err, sender.calls)
+		}
+	}
+	check(1, "A")
+	check(2, "A", "B")
+	check(2, "B", "A", "A")
+	check(2, "B")
+	check(3, "B", "A")
+	check(4, "B", "C")
+}

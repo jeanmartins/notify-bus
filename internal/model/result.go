@@ -4,13 +4,18 @@ import (
 	"time"
 )
 
+type Option struct {
+	ID      string `json:"id"`
+	Details string `json:"detalhes"`
+}
+
 type Result struct {
-	TripDetails string    `json:"-"`
-	CheckedAt   time.Time `json:"verificado_em"`
-	Found       *bool     `json:"frase_no_html,omitempty"`
-	Trips       *int      `json:"total_viagens,omitempty"`
-	Available   *bool     `json:"viagens_disponiveis"`
-	Reason      string    `json:"motivo,omitempty"`
+	Options   []Option  `json:"opcoes,omitempty"`
+	CheckedAt time.Time `json:"verificado_em"`
+	Found     *bool     `json:"frase_no_html,omitempty"`
+	Trips     *int      `json:"total_viagens,omitempty"`
+	Available *bool     `json:"viagens_disponiveis"`
+	Reason    string    `json:"motivo,omitempty"`
 }
 
 // Availability returns nil when no source confirms a trip and some results are unknown.
