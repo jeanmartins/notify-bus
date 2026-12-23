@@ -1,6 +1,16 @@
 # notify-bus
 
-Monitora viagens de Fortaleza para Itapipoca em 23/12/2026 pela ClickBus e pela Guanabara. Requer Go 1.22 ou superior.
+Monitora viagens de Fortaleza para Itapipoca pela ClickBus e pela Guanabara. Requer Go 1.22 ou superior.
+
+## Data da viagem
+
+Defina `DEPARTURE_DATE` no arquivo `.env` na raiz do projeto. Se ele ainda não existir, copie `.env.example` para `.env`. Use o formato obrigatório `AAAA-MM-DD`.
+
+```dotenv
+DEPARTURE_DATE=2026-12-23
+```
+
+Reinicie o monitor após alterar a data. Para consultar outra data sem editar o arquivo, execute, por exemplo, `DEPARTURE_DATE=2026-12-28 go run ./cmd/notify-bus`. A data aparece no log de inicialização e nos alertas. Cada data mantém seu próprio histórico no SQLite.
 
 ## Execução
 

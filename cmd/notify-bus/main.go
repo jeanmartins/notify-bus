@@ -2,6 +2,7 @@ package main
 
 import (
 	"flag"
+	"fmt"
 	"log"
 	"net"
 	"net/http"
@@ -18,11 +19,8 @@ import (
 )
 
 const (
-	departure    = "2026-12-23"
-	route        = "Fortaleza → Itapipoca"
-	clickBusURL  = "https://www.clickbus.com.br/onibus/fortaleza-ce-todos/itapipoca-ce?departureDate=" + departure + "&isMulti=true"
-	guanabaraURL = "https://viajeguanabara.com.br/api/search/services/?departure_date=" + departure + "&destination=ITAPIPOCA%20-%20CE&origin=FORTALEZA%20-%20CE%20-%20TODOS&passengers=1:2"
-	interval     = time.Minute
+	route    = "Fortaleza → Itapipoca"
+	interval = time.Minute
 )
 
 func main() {
@@ -54,7 +52,23 @@ func main() {
 	}
 }
 
+func searchConfig(departure string) (date, clickBusURL, guanabaraURL string, err error) {
+	parsed, err := time.Parse(time.DateOnly, departure)
+	if err != nil {
+		return "", "", "", fmt.Errorf("configure DEPARTURE_DATE com uma data válida no formato AAAA-MM-DD")
+	}
+	clickBusURL = "https://www.clickbus.com.br/onibus/fortaleza-ce-todos/itapipoca-ce?departureDate=" + departure + "&isMulti=true"
+	guanabaraURL = "https://viajeguanabara.com.br/api/search/services/?departure_date=" + departure + "&destination=ITAPIPOCA%20-%20CE&origin=FORTALEZA%20-%20CE%20-%20TODOS&passengers=1:2"
+
+	return parsed.Format("02/01/2006"), clickBusURL, guanabaraURL, nil
+}
+
 func run(sender *notification.Ntfy) error {
+	date, clickBusURL, guanabaraURL, err := searchConfig(os.Getenv("DEPARTURE_DATE"))
+	if err != nil {
+		return err
+	}
+	log.Printf("Monitorando %s em %s", route, date)
 	listener, err := net.Listen("tcp", "localhost:8080")
 	if err != nil {
 		return err
@@ -63,17 +77,13 @@ func run(sender *notification.Ntfy) error {
 	clickBus := monitor.Monitor{Name: "ClickBus", URL: clickBusURL, Check: provider.ClickBus}
 	guanabara := monitor.Monitor{Name: "Guanabara", URL: guanabaraURL, Check: provider.Guanabara}
 	if sender != nil {
-		date, err := time.Parse(time.DateOnly, departure)
-		if err != nil {
-			return err
-		}
 		alerts, err := notification.Open(env("DATABASE_PATH", "./data/notify-bus.db"), sender)
 		if err != nil {
 			return err
 		}
 		defer alerts.Close()
-		clickBus.OnResult = alerts.Watch(notification.Alert{Source: clickBus.Name, Route: route, Date: date.Format("02/01/2006"), Link: clickBusURL})
-		guanabara.OnResult = alerts.Watch(notification.Alert{Source: guanabara.Name, Route: route, Date: date.Format("02/01/2006"), Link: "https://viajeguanabara.com.br/"})
+		clickBus.OnResult = alerts.Watch(notification.Alert{Source: clickBus.Name, Route: route, Date: date, Link: clickBusURL})
+		guanabara.OnResult = alerts.Watch(notification.Alert{Source: guanabara.Name, Route: route, Date: date, Link: "https://viajeguanabara.com.br/"})
 		log.Print("Notificações ntfy ativadas")
 	}
 	client := &http.Client{Timeout: 15 * time.Second}
